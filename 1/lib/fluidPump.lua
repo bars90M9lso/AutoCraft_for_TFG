@@ -1,61 +1,11 @@
---[[
-    parsePlaceholders 
-    setWorkingEnabled
-    isWorkingEnabled
-    pullFluid
-    setBufferedText
-    tanks 
-    setSuspendAfterFinish
-    pushFluid
-]]
+local config = require("/config")
+local info = require("InitialInfo").getInitialInfo()
+
 local M = {}
-local monitor = peripheral.wrap("left")
-
+local homeTank = config.homeTank
 local CAPASITI = 4000000
-local homeTank = { 
-                   "gtceu:lv_super_tank_25",
-                   "gtceu:lv_super_tank_13",
-                   "gtceu:lv_super_tank_26",
-                   "gtceu:lv_super_tank_27",
-                 }
-local FluidTanks = { }
 
-
-function M.getInitialInfo()
-    FluidTanks = { home = {}, storage = {} }
-    local homeNames = {}
-
-    for _, name in ipairs(homeTank) do
-        local p = peripheral.wrap(name)
-        table.insert(FluidTanks.home, {
-                                        name = name, 
-                                        object = p,
-                                        fluidsId = nil,  
-                                        fluids = " ", 
-                                        amount = 0, 
-                                        empty = true 
-                                      }) 
-    end
-
-    for _, tank in ipairs(FluidTanks.home) do
-        homeNames[peripheral.getName(tank.object)] = true
-    end
-
-    for _, name in ipairs(peripheral.getNames()) do
-        local p = peripheral.wrap(name)
-
-        if p and peripheral.getType(name) == "gtceu:lv_super_tank" and not homeNames[name] then
-            table.insert(FluidTanks.storage, { 
-                                                name = name, 
-                                                object = p,
-                                                fluidsId = nil, 
-                                                fluids = " ", 
-                                                amount = 0, 
-                                                empty = true  
-                                            })
-        end
-    end
-end
+local FluidTanks = info.fluidTanks
 
 local function updateHomeTanks()
     for _, tank in ipairs(FluidTanks.home) do
@@ -99,7 +49,7 @@ local function updateStorageTanks()
     end
 end
 
-local function getInfoStorage()
+function M.getInfoStorage()
     updateStorageTanks()
     for i, tank in ipairs(FluidTanks.storage) do
         if tank.empty then
@@ -108,6 +58,27 @@ local function getInfoStorage()
             print(i .. ". Жидкость: " .. tank.fluids .. " " .. tank.amount)
         end
     end
+end
+
+function M.checkFluidsForRecipe(recipeFluids)
+    updateStorageTanks()
+    local isFound = true
+
+    for _, requiredFluid in ipairs(recipeFluids) do
+        local found = false
+
+        for _, storageTank in ipairs(FluidTanks.storage) do
+            if requiredFluid.name == storageTank.fluidsId then
+                
+                found = true
+                break
+            end
+        end
+        
+        if not found then print("Не найден житкость: " .. requiredFluid.name) isfound = false end
+    end
+
+    return isFound
 end
 
 function M.getInfoHomeStorage()
@@ -200,7 +171,7 @@ local function pullFluidInHome()
     print("Нет такой жидкости")
 end
 
-local function pushFluidInStorage()
+function M.pushFluidInStorage()
     updateHomeTanks()
     updateStorageTanks()
 

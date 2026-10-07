@@ -1,56 +1,46 @@
+local config = require("/config")
+local info = require("InitialInfo").getInitialInfo()
+
 local M = {}
 
-local buferS = peripheral.wrap("gtceu:wood_crate_0")
-local turtle = peripheral.wrap("turtle_0")
-local idTurtl = 2
-local turtleP = "turtle_0"
+local storageInfo = info.storageInfo
 
+local buferS = config.buferS
+local storage = config.storage
+
+local turtleP = config.turtleP
+local idTurtl = config.idTurtl
+local turtle = config.turtle
 rednet.open("back")
 
-local storage = 
-{
-    "create:item_vault_0",
-    "create:item_vault_1",
-    "create:item_vault_2"
-}
-local buferSlots = 
-{
-    4,  5,   6,
-    13, 14, 15, 
-    22, 23, 24
-}
-local craftSlotsTurtle = 
-{
-    2, 3, 4,
-    6, 7, 8,
-    10, 11, 12
-}
-local craftSlotsMachine = 
-{
-    1, 2, 3,
-    4, 5, 6,
-    7, 8, 9
-}
-
-local storageInfo = { }
-
-function M.getInitialInfo()
-    storageInfo = { }
-
-    for _, name in ipairs(storage) do
-        local p = peripheral.wrap(name)
-        table.insert(storageInfo, 
-        {
-            name = name, 
-            object = p,
-        }) 
-    end
-end
+local buferSlots = config.buferSlots
+local craftSlotsTurtle = config.craftSlotsTurtle
+local craftSlotsMachine = config.craftSlotsMachine
 
 local function sizeStorage()
     for _, size in ipairs(storageInfo) do
         
     end
+end
+
+function M.checkItemForRecipe(recipeItems)
+    local isfound = true    
+    for i, itemName in pairs(recipeItems) do 
+        local found = false           
+        for _, storage in ipairs(storageInfo) do
+            local items = storage.object.list()
+                
+            for storageSlot, item in pairs(items) do
+                if item.name == itemName.name then
+                    local count = itemName.count
+                    if count > 0 then found = true break end
+                end
+            end
+            if found then break end
+        end
+        if not found then print("Не найден предмет: " .. itemName.name) isfound = false end
+    end
+    return isfound
 end
 
 function M.pushItemFromStorage(machineName, recipeItems)
@@ -74,24 +64,29 @@ end
 
 function M.pullItemInStorage(section, machineName)
     if section == "Для черепашки" then
+
+        for _, storage in ipairs(storageInfo) do
+            local moved = storage.object.pullItems(machineName, 1, nil)
+            if moved > 0 then break end 
+        end
+
         for _, slot in ipairs(craftSlotsTurtle) do
             for _, storage in ipairs(storageInfo) do
                 local moved = storage.object.pullItems(machineName, slot, nil)
                 if moved > 0 then break end
             end    
         end
+
     else
-        local Pa = peripheral.wrap(machineName)
-        for slot = 1, Pa.size() do
-            local item = Pa.getItemDetail(slot)
+        local object = peripheral.wrap(machineName)
+        for slot = 1, object.size() do
+            local item = object.getItemDetail(slot)
 
             if item then
                 for _, storage in ipairs(storageInfo) do
-                    local moved = storage.object.pullItems(machineName, slot, nil)
-
-                    if moved > 0 then
-                        break
-                    end
+                    --local moved = object.pushItems(storage.name, slot, nil)
+                    local moved = object.gtceuTransfer(slot, nil, storage.name)
+                    if moved > 0 then break end
                 end
             end
         end
@@ -118,8 +113,8 @@ function M.pullItemInBufer(section, machineName)
         buferS.pullItems(machineName, 1, nil, 14) 
         return
     else
-        local Pa = peripheral.wrap(machineName)
-        local items = Pa.list()
+        local object = peripheral.wrap(machineName)
+        local items = object.list()
         for slot, item in pairs(items) do
             buferS.pullItems(machineName, slot, nil, 14) 
         end
