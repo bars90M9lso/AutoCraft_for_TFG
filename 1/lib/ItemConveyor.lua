@@ -23,24 +23,30 @@ local function sizeStorage()
     end
 end
 
-function M.checkItemForRecipe(recipeItems)
-    local isfound = true    
-    for i, itemName in pairs(recipeItems) do 
-        local found = false           
-        for _, storage in ipairs(storageInfo) do
-            local items = storage.object.list()
-                
-            for storageSlot, item in pairs(items) do
-                if item.name == itemName.name then
-                    local count = itemName.count
-                    if count > 0 then found = true break end
-                end
+local function countItem(itemName)
+    local totalCount = 0
+
+    for _, storage in ipairs(storageInfo) do
+        local items = storage.object.list()
+
+        for _, item in pairs(items) do
+            if item.name == itemName then
+                totalCount = totalCount + item.count
             end
-            if found then break end
         end
-        if not found then print("Не найден предмет: " .. itemName.name) isfound = false end
     end
-    return isfound
+
+    return totalCount
+end
+
+function M.checkItemForRecipe(recipeItems)
+    for _, itemName in pairs(recipeItems) do   
+        local countStorage = countItem(itemName.name)       
+        if  countStorage < itemName.count then
+            return itemName.name, itemName.count - countStorage 
+        end
+    end
+    return nil;
 end
 
 function M.pushItemFromStorage(machineName, recipeItems)
@@ -84,7 +90,7 @@ function M.pullItemInStorage(section, machineName)
 
             if item then
                 for _, storage in ipairs(storageInfo) do
-                    --local moved = object.pushItems(storage.name, slot, nil)
+                    local moved = object.pushItems(storage.name, slot, nil)
                     local moved = object.gtceuTransfer(slot, nil, storage.name)
                     if moved > 0 then break end
                 end

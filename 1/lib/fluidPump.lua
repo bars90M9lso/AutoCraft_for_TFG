@@ -62,23 +62,34 @@ end
 
 function M.checkFluidsForRecipe(recipeFluids)
     updateStorageTanks()
-    local isFound = true
-
+    
     for _, requiredFluid in ipairs(recipeFluids) do
         local found = false
 
         for _, storageTank in ipairs(FluidTanks.storage) do
             if requiredFluid.name == storageTank.fluidsId then
-                
+                if requiredFluid.count > storageTank.count then 
+                    return requiredFluid.name, requiredFluid.count - storageTank.count
+                end
                 found = true
                 break
             end
         end
-        
-        if not found then print("Не найден житкость: " .. requiredFluid.name) isfound = false end
+        if found == false then return requiredFluid.name, requiredFluid.count end
     end
 
-    return isFound
+    return nil
+end
+
+function M.checkItemForRecipe(recipeItems)
+    updateStorageTanks()
+
+    for _, itemName in pairs(recipeItems) do          
+        if countItem(itemName.name) < itemName.count then
+            return itemName.name
+        end
+    end
+    return nil;
 end
 
 function M.getInfoHomeStorage()
@@ -94,52 +105,57 @@ function M.getInfoHomeStorage()
     return fluids
 end
 
-function M.pullFluidInMachine(fluidRecipe, count, machineName) 
+function M.pullFluidInMachine(recipeFluids, machineName) 
     updateStorageTanks()
 
-    for _, storageTank in ipairs(FluidTanks.storage) do
-        if fluidRecipe == storageTank.fluidsId then
-            storageTank.object.pushFluid(machineName, count)
-            updateStorageTanks()
-            return true
+    for _, fluids in pairs(recipeFluids) do
+        for _, storageTank in ipairs(FluidTanks.storage) do
+            if fluids.name == storageTank.fluidsId then
+                storageTank.object.pushFluid(machineName, fluids.count)
+                updateStorageTanks()
+                return true
+            end
         end
     end
-    
-    print("Нет такой жидкости: " .. fluidRecipe)
+
     return false
 end
 
-function M.pushFluidFromMachine(fluidRes, machineName)
+function M.pushFluidFromMachine(machineName)
     updateStorageTanks()
 
     local targetTank = nil
-
-    -- Ищем хранилище с такой же жидкостью
-    for _, storageTank in ipairs(FluidTanks.storage) do
-        if not storageTank.empty and fluidRes == storageTank.fluidsId then
-            targetTank = storageTank
-            break
-        end
-    end
-            
-    --Если нет нужного хранилища
-    if not targetTank then
+    local tanks = machineName.tanks()
+        
+    for _, tank in pairs(tanks) do
+        
+        -- Ищем хранилище с такой же жидкостью
         for _, storageTank in ipairs(FluidTanks.storage) do
-            if storageTank.empty then
+            if not storageTank.empty and tank.name == storageTank.fluidsId then
                 targetTank = storageTank
                 break
             end
         end
-    end
-        
-    --Отправка
-    if targetTank then
-        machineName.pushFluid(targetTank.name)
-        print("Перекачка жидкости " .. fluidRes .. " в " .. targetTank.name)
-    else
-        print("Нет свободного танка для " .. fluidRes)
-    end
-                            
+                
+        --Если нет нужного хранилища
+        if not targetTank then
+            for _, storageTank in ipairs(FluidTanks.storage) do
+                if storageTank.empty then
+                    targetTank = storageTank
+                    break
+                end
+            end
+        end
+            
+        --Отправка
+        if targetTank then
+            machineName.pushFluid(targetTank.name)
+            print("Перекачка жидкости " .. tank.name .. " в " .. targetTank.name)
+        else
+            print("Нет свободного танка для " .. tank.name)
+        end
+    end                   
+    
     updateStorageTanks()
 end
 

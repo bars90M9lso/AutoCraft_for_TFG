@@ -1,3 +1,4 @@
+--local gui = require("gui")
 local config = require("/config")
 local saveRecipe = require("saveRecipe")
 local FluidPump = require("fluidPump")
@@ -97,23 +98,31 @@ function M.addCraftM()
     local machineName = nil
     local section = "Для машинок"
 
-    print("Положите рецепт и назовите рецепта: ")
+   -- gui.status("Процесс добавление. Зайдите в консоль пк")
+
     term.redirect(term.native())
+    print("Положите рецепт и назовите рецепта: ")
     local recipeName = read()
-    
+
     if recipeName == "" then
         print("Название не введено")
-        return
+        return false
     end
 
-    print("Какую использовать интегральную схему?: ")
+    print("Какую использовать интегральную схему? по умлочанию = 0 ")
     local circuitMachine = tonumber(read())
+    if circuitMachine == nil then circuitMachine = 0 
+    elseif circuitMachine > 30 or circuitMachine < 0 or circuitMachine % 1 ~= 0 then
+        print("Введите неверное число число")
+        return false
+    end
 
     print("В крафте используется житкость? y/n: ")
     local fluidFlag = read()
     local fluidCount = 0
     local fluidStorage = {}
     local fluidRecipe = {}
+    local countResFluids = 1000 
 
     if fluidFlag == "y" then
         local fluids = FluidPump.getInfoHomeStorage()
@@ -127,8 +136,7 @@ function M.addCraftM()
     end
     
     machineName = preliminarySavingRecipeMashine()
-    local machine = peripheral.wrap("gtceu:lv_chemical_reactor_0")
-    term.redirect(monitor)
+    local machine = peripheral.wrap(machineName)
 
     local recipe = preliminarySavingRecipe(section)
     print(machineName)
@@ -142,10 +150,9 @@ function M.addCraftM()
     end
 
     sleep(0.1)
-    local Object = peripheral.wrap(machineName)
-    while Object.getProgress() > 0 do
-        local progress = Object.getProgress()
-        local maxProgress = Object.getMaxProgress()
+    while machine.getProgress() > 0 do
+        local progress = machine.getProgress()
+        local maxProgress = machine.getMaxProgress()
 
         print("Прогресс: " .. progress .. "/" .. maxProgress)
         sleep(0.1)
@@ -155,41 +162,39 @@ function M.addCraftM()
     ItemConveyor.pullItemInBufer(section, machineName)
     ItemConveyor.pullItemInStorage(section, machineName)
     if fluidFlag == "y" then
-        local tanks = Object.tanks()
-
-        for i, tank in pairs(tanks) do
-            print(tank.name) 
-            FluidPump.pushFluidFromMachine(tank.name, Object)
-        end
+        FluidPump.pullItemInBufer(machine)
     end
 
     local res = buferS.getItemDetail(14)
-    if res then res = res.name end
+
+    local resName = res.name
+    local countRes = res.count
     
     print("Сохранить рецепт? (y/n)")
-    term.redirect(term.native())
     local isSave = read()
     term.redirect(monitor)
 
     if isSave == "y" then
-        saveRecipe.saveRecipe(section, recipeName, res, machineName, recipe, circuitMachine)
+        saveRecipe.saveRecipe(section, recipeName, resName, countRes, machineName, recipe, circuitMachine)
         print("Рецепт сохранён: " .. recipeName)
     else
-        return
+        return false
     end
 end
 
 function M.addCraftV()
     local section = "Для черепашки"
 
-    print("Положите рецепт и назовите рецепта: ")
+   -- gui.status("Процесс добавление. Зайдите в консоль пк")
+
     term.redirect(term.native())
+    print("Положите рецепт и назовите рецепта: ")
     local recipeName = read()
     term.redirect(monitor)
 
     if recipeName == "" then
         print("Название не введено")
-        return
+        return false
     end
 
     local recipe = preliminarySavingRecipe(section)
@@ -204,46 +209,114 @@ function M.addCraftV()
         ItemConveyor.pullItemInBufer(section, turtleP)
 
         local res = buferS.getItemDetail(14)
-        if res then res = res.name end
 
-        write("Сохранить рецепт? (y/n)")
+        local resName = res.name
+        local countRes = res.count
+
+        print("Сохранить рецепт? (y/n)")
         term.redirect(term.native())
         local isSave = read()
         term.redirect(monitor)
 
         if isSave == "y" then
-            saveRecipe.saveRecipe(section, recipeName, res, nil, recipe, nil)
+            saveRecipe.saveRecipe(section, recipeName, resName, countRes, nil, recipe, nil)
             print("Рецепт сохранён: " .. recipeName)
         else
-            return
+            return false
         end
     end
 end
 
-function M.CraftRes(recipe, type)
+function M.CraftRes(recipe, countItems, type)
     -- Информация о рецепте
     local section = recipe.section
     local machineName = recipe.data.machine
     local objectMachine = peripheral.wrap(machineName)
-    local tanksMachine = objectMachine.tanks()
-    local recipeItems = recipe.data.recipe.items
     local circuitMachine = recipe.data.circuitMachine
-    local recipeFluids = recipe.data.recipe.fluids
-    local isFoundItems = false
-    local isFoundFluids = false
+    local tanksMachine = objectMachine.tanks()
+    local recipeItems = {}
+    local resCount = recipe.data.count
+    local recipeFluids = {}
+    local craftCount = math.ceil(countItems / resCount)
 
-    if section == "Для черепашки" then
-
-        isFoundItems = ItemConveyor.checkItemForRecipe(recipeItems)
-        if isFoundItems then
-            ItemConveyor.pushItemFromStorage(turtleP, recipeItems)
-        else
-            return
+    -- Изменение количесва предметов в зависимости от запроса 
+    if countItems ~= 1 then
+        -- Копирование количества интегрентов
+        for i, item in ipairs(recipe.data.recipe.items) do
+            recipeItems[i] = {
+                name = item.name,
+                count = item.count
+            }
+        end
+        
+        for i, fluid in ipairs(recipe.data.recipe.fluids) do
+            recipeFluids[i] = {
+                name = fluid.name,
+                count = fluid.count
+            }
         end
 
+        -- Изменение базового количества интегриентов 
+        for _, itemName in pairs(recipeItems) do
+            if itemName.name ~= "gtceu:plate_extruder_mold" then
+                itemName.count = itemName.count * craftCount
+            end
+        end
+
+        for _, fluidName in ipairs(recipeFluids) do
+            fluidName.count = fluidName.count * craftCount
+        end
+    else
+        recipeItems = recipe.data.recipe.items
+        recipeFluids = recipe.data.recipe.fluids
+    end
+   
+    -- Проверка на наличие предметов в хранилище
+    local isItems, missingCountItems = ItemConveyor.checkItemForRecipe(recipeItems)
+    while isItems ~= nil do
+        local missingRecipe = saveRecipe.findRecipeByResult(isItems)
+
+        if #missingRecipe == 0 then 
+            print("Рецепта ".. isItems .. " не существует")
+            return false
+        end
+
+        local missingCountRes = missingRecipe[1].count
+        local craftCount = math.ceil(missingCountItems / missingCountRes)
+
+        if M.CraftRes(missingRecipe[1], craftCount, "notRes") == false then return false end
+        isItems, missingCountItems = ItemConveyor.checkItemForRecipe(recipeItems)
+    end
+ 
+    -- Проверка на наличие житкости в хранилище
+    local isFluids, missingCountItems = FluidPump.checkFluidsForRecipe(recipeFluids)
+    while isFluids ~= nil do
+        local missingRecipe = saveRecipe.findRecipeByResult(isFluids)
+
+        if #missingRecipe == 0 then 
+            print("Рецепта ".. isFluids .. " не существует")
+            return false
+        end
+
+        local missingCountRes = missingRecipe[1].count
+        local craftCount = math.ceil(missingCountItems / missingCountRes)
+
+        if M.CraftRes(missingRecipe[1], craftCount, "notRes") == false then return false end
+        isFluids, missingCountItems = FluidPump.checkFluidsForRecipe(recipeFluids)
+    end
+    
+    -- Процесс крафта для черепшки
+    if section == "Для черепашки" then
+        -- Перемещение всех предметов в черепашку
+        ItemConveyor.pushItemFromStorage(turtleP, recipeItems)
+
+        -- Отправка команды крафта
         rednet.send(idTurtl, "craft")
+        -- Получение ответа после крафта
         local senderID, command = rednet.receive()
         
+        -- Если крафт успешный и конечный результат,
+        -- То отправляем предмет в буфер, иначе в хранилище
         if command == "Done" then
             if type == "Res" then
                 ItemConveyor.pullItemInBufer(section, turtleP)
@@ -251,53 +324,48 @@ function M.CraftRes(recipe, type)
             ItemConveyor.pullItemInStorage(section, turtleP)
         end
 
+    -- Процесс крафта для черепшки
     elseif section == "Для машинок" then
 
-        -- Проверяем наличие всех предметов для крафта
-        isFoundItems = ItemConveyor.checkItemForRecipe(recipeItems)
-        -- Проверяем наличие всех жидкостей для крафта
-        isFoundFluids = FluidPump.checkFluidsForRecipe(recipeFluids)
-
-        if isFoundItems and isFoundFluids then
-            ItemConveyor.pushItemFromStorage(machineName, recipeItems)
-            for _, fluids in pairs(recipeFluids) do
-                FluidPump.pullFluidInMachine(fluids.name, fluids.count, machineName)
-            end
-            objectMachine.gtceuSetCircuit(circuitMachine)
-        else
-            return
+        -- Перемещение элементов крафтов
+        ItemConveyor.pushItemFromStorage(machineName, recipeItems)
+        objectMachine.gtceuSetCircuit(circuitMachine)
+        if #recipeFluids > 0 then
+            FluidPump.pullFluidInMachine(recipeFluids, machineName)
         end
-
+        
         -- Процесс крафта
         while objectMachine.getProgress() == 0 do
             sleep(0.1)
         end
 
-        while objectMachine.getProgress() > 0 do
-            local progress = objectMachine.getProgress()
-            local maxProgress = objectMachine.getMaxProgress()
+        for i = 1, craftCount do
+            print("Крафт: " .. i .. "/" .. craftCount)
+            while true do
+                local progress = objectMachine.getProgress()
+                local maxProgress = objectMachine.getMaxProgress()
 
-            print("Прогресс: " .. progress .. "/" .. maxProgress)
-            sleep(0.1)
-        end
+                print("Прогресс: " .. progress .. "/" .. maxProgress)
+                sleep(0.1)
 
-        -- Результат крафта. Если крафт конечен, результат будет в буфере, если нет, то в хранилище
-        -- Житкость всегда перемещяется в хранилище 
-        if type == "Res" then
-            if isFoundItems then
-                ItemConveyor.pullItemInBufer(section, machineName)
+                if progress == 0 then
+                    --sleep(0.1)
+                    break
+                end
             end
         end
 
-        ItemConveyor.pullItemInStorage(section, machineName)
-
-        local Object = peripheral.wrap(machineName)
-        local tanks = Object.tanks()
-        for i, tank in pairs(tanks) do
-            print(tank.name) 
-            FluidPump.pushFluidFromMachine(tank.name, Object)
+        -- Если крафт успешный и конечный результат,
+        -- То отправляем предмет в буфер, иначе в хранилище
+        -- Житкость всегда перемещяется в хранилище 
+        if type == "Res" then
+            ItemConveyor.pullItemInBufer(section, machineName)
         end
+        ItemConveyor.pullItemInStorage(section, machineName)
+        FluidPump.pushFluidFromMachine(objectMachine)
     end
+
+    return true
 end
 
 return M
