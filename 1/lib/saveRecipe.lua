@@ -2,7 +2,7 @@ local M = {}
 local recipeDir = "/data"
 local recipeFile = fs.combine(recipeDir, "recipes")
 
-function M.saveRecipe(section, name, tag, tagCount, machineName, items, circuitMachine)
+function M.saveRecipe(section, name, result, machineName, items, circuitMachine)
     local recipes = {}
 
     if fs.exists(recipeFile) then
@@ -17,14 +17,13 @@ function M.saveRecipe(section, name, tag, tagCount, machineName, items, circuitM
 
     if section == "Для черепашки" then
         recipes[section][name] = {
-            name = tag,
+            result = result,
             count = tagCount,
             recipe = items
         }
     else
         recipes[section][name] = {
-            name = tag,
-            count = tagCount,
+            result = result,
             machine = machineName,
             recipe = items,
             circuitMachine = circuitMachine
@@ -55,12 +54,24 @@ function M.findRecipeByResult(itemName)
     for sectionName, sectionRecipes in pairs(recipes) do
         for recipeName, recipeData in pairs(sectionRecipes) do
 
-            if recipeData.name == itemName then
-                table.insert(foundRecipes, {
-                    section = sectionName,
-                    name = recipeName,
-                    data = recipeData
-                })
+            for _, item in ipairs(recipeData.result.items) do
+                if item.name == itemName then
+                    table.insert(foundRecipes, {
+                        section = sectionName,
+                        name = recipeName,
+                        data = recipeData
+                    })
+                end
+            end
+
+            for _, fluid in ipairs(recipeData.result.fluids) do
+                if fluid.name == itemName then
+                    table.insert(foundRecipes, {
+                        section = sectionName,
+                        name = recipeName,
+                        data = recipeData
+                    })
+                end
             end
 
         end

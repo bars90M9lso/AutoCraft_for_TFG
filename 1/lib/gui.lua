@@ -286,10 +286,11 @@ local function drawRecipes()
     )
 
     local startY = CONTENT_Y1 + 1
-    local rowHeight = 2
+    local rowHeight = 1
+    local rowSpacing = 1
 
     for i, recipe in ipairs(flatRecipes) do
-        local y1 = startY + (i - 1) * rowHeight
+        local y1 = startY + (i - 1) * (rowHeight + rowSpacing)
         local y2 = y1 + rowHeight - 1
 
         if y2 <= CONTENT_Y2 then

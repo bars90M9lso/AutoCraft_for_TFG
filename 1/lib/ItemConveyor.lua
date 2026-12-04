@@ -51,21 +51,25 @@ end
 
 function M.pushItemFromStorage(machineName, recipeItems)
     for i, itemName in pairs(recipeItems) do 
-        local found = false           
+        local found = false
         for _, storage in ipairs(storageInfo) do
             local items = storage.object.list()
-                
+            local maxCount = itemName.count
+            
             for storageSlot, item in pairs(items) do
                 if item.name == itemName.name then
-                    local count = itemName.count
-                    local moved = storage.object.pushItems(machineName, storageSlot, count, i)
-                    if moved > 0 then found = true break end
+                    local moved = storage.object.pushItems(machineName, storageSlot, maxCount, i)
+                    maxCount = maxCount - moved
+                    
+                    if not itemName.excep then itemName.count = itemName.count - moved end
+                    if maxCount == 0 then found = true break end
                 end
             end
             if found then break end
         end
-        if not found then print("Не найден предмет: " .. itemName.name) return end
+        if not found then print("Не найден предмет: " .. itemName.name) end
     end
+    return recipeItems
 end
 
 function M.pullItemInStorage(section, machineName)
@@ -122,7 +126,13 @@ function M.pullItemInBufer(section, machineName)
         local object = peripheral.wrap(machineName)
         local items = object.list()
         for slot, item in pairs(items) do
-            buferS.pullItems(machineName, slot, nil, 14) 
+            for _, slotBufer in ipairs(buferSlots) do
+                local bufferItem = buferS.getItemDetail(slotBufer)
+                if not bufferItem then
+                    buferS.pullItems(machineName, slot, nil, slotBufer)
+                    break
+                end
+            end
         end
         return
     end

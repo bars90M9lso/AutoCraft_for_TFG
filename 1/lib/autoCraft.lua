@@ -11,19 +11,28 @@ local monitor = config.monitor
 
 local buferS = config.buferS
 local storage = config.storage
-
+local buferSlots = config.buferSlots
 local turtleP = config.turtleP
 local idTurtl = config.idTurtl
 
 
 local function preliminarySavingRecipe(section)
-    local buferSlots = config.buferSlots
     local craftSlotsTurtle = config.craftSlotsTurtle
     local recipe = {}
 
     if section == "Для машинок" then
         recipe = {items = {}, fluids = {}}
     end
+
+    print("Введите предметы исключеия")
+    for j, slot in ipairs(buferSlots) do
+        local items = buferS.getItemDetail(slot)
+        if items then
+            print(j .. " - " .. items.name)
+        end
+    end
+
+    local choice = tonumber(read())
 
     for i, storageSlot in ipairs(buferSlots) do
         local item = buferS.getItemDetail(storageSlot)
@@ -32,7 +41,11 @@ local function preliminarySavingRecipe(section)
             if section == "Для черепашки" then
                 recipe[craftSlotsTurtle[i]] = {name = item.name,  count = item.count}
             else
-                recipe.items[i] = {name = item.name,  count = item.count}
+                if choice ~= i then
+                    recipe.items[i] = {name = item.name,  count = item.count, excep = false}
+                else
+                    recipe.items[i] = {name = item.name,  count = item.count, excep = true}
+                end
             end
         end
     end
@@ -138,6 +151,7 @@ function M.addCraftM()
     machineName = preliminarySavingRecipeMashine()
     local machine = peripheral.wrap(machineName)
 
+
     local recipe = preliminarySavingRecipe(section)
     print(machineName)
     ItemConveyor.pushItemFromBufer(section, machineName)
@@ -161,21 +175,36 @@ function M.addCraftM()
 
     ItemConveyor.pullItemInBufer(section, machineName)
     ItemConveyor.pullItemInStorage(section, machineName)
-    if fluidFlag == "y" then
-        FluidPump.pullItemInBufer(machine)
-    end
 
-    local res = buferS.getItemDetail(14)
-
-    local resName = res.name
-    local countRes = res.count
-    
     print("Сохранить рецепт? (y/n)")
     local isSave = read()
     term.redirect(monitor)
+    
+    local resItems = {} 
+    local resFluids = {}
+    
+    if fluidFlag == "y" then
+        local tanksMachine = machine.tanks()
+        for i, tank in pairs(tanksMachine) do
+            table.insert(resFluids, {name = tank.name, count = tank.amount})
+        end
+        FluidPump.pushFluidFromMachine(machine)
+    end
+    
+    for i, storageSlot in ipairs(buferSlots) do
+        local item = buferS.getItemDetail(storageSlot)
+        
+        if item then
+            resItems[i] = {name = item.name,  count = item.count}
+        else
+            break
+        end
+    end
+    
+    local result = {items = resItems, fluids = resFluids}
 
     if isSave == "y" then
-        saveRecipe.saveRecipe(section, recipeName, resName, countRes, machineName, recipe, circuitMachine)
+        saveRecipe.saveRecipe(section, recipeName, result, machineName, recipe, circuitMachine)
         print("Рецепт сохранён: " .. recipeName)
     else
         return false
@@ -209,9 +238,10 @@ function M.addCraftV()
         ItemConveyor.pullItemInBufer(section, turtleP)
 
         local res = buferS.getItemDetail(14)
-
-        local resName = res.name
-        local countRes = res.count
+        
+        local resItems = {name = resItems.name,  count = resItems.count}
+        local resFluids = {}
+        local result = {items = resItems, fluids = resFluids}
 
         print("Сохранить рецепт? (y/n)")
         term.redirect(term.native())
@@ -219,12 +249,28 @@ function M.addCraftV()
         term.redirect(monitor)
 
         if isSave == "y" then
-            saveRecipe.saveRecipe(section, recipeName, resName, countRes, nil, recipe, nil)
+            saveRecipe.saveRecipe(section, recipeName, result, nil, recipe, nil)
             print("Рецепт сохранён: " .. recipeName)
         else
             return false
         end
     end
+end
+
+local function hasRemainingItems(recipeItems, recipeFluids)
+    for _, item in ipairs(recipeItems) do
+        if not item.excep and item.count > 0 then
+            return true
+        end
+    end
+
+    for _, fluid in ipairs(recipeFluids) do
+        if fluid.count > 0 then
+            return true
+        end
+    end
+
+    return false
 end
 
 function M.CraftRes(recipe, countItems, type)
@@ -234,43 +280,51 @@ function M.CraftRes(recipe, countItems, type)
     local objectMachine = peripheral.wrap(machineName)
     local circuitMachine = recipe.data.circuitMachine
     local tanksMachine = objectMachine.tanks()
+
     local recipeItems = {}
-    local resCount = recipe.data.count
     local recipeFluids = {}
-    local craftCount = math.ceil(countItems / resCount)
+    local resItems = recipe.data.result.items
+    local resCountItems = 0
+    local resFluids = recipe.data.result.fluids
+    local resCountFluids = 0
+    local craftCount = 0 
+
+    if #resItems > 0 then resCountItems = recipe.data.result.items[1].count end
+    if #resFluids > 0 then resCountFluids = recipe.data.result.fluids[1].count end
+        
+    if resCountItems > 0 then craftCount = math.ceil(countItems / resCountItems) 
+    else craftCount = countItems end
+
+    -- Копирование количества интегрентов
+    for i, item in ipairs(recipe.data.recipe.items) do
+        recipeItems[i] = {
+            name = item.name,
+            count = item.count,
+            excep = item.excep
+        }
+    end
+    
+    for i, fluid in ipairs(recipe.data.recipe.fluids) do
+        recipeFluids[i] = {
+            name = fluid.name,
+            count = fluid.count
+        }
+    end
 
     -- Изменение количесва предметов в зависимости от запроса 
     if countItems ~= 1 then
-        -- Копирование количества интегрентов
-        for i, item in ipairs(recipe.data.recipe.items) do
-            recipeItems[i] = {
-                name = item.name,
-                count = item.count
-            }
-        end
-        
-        for i, fluid in ipairs(recipe.data.recipe.fluids) do
-            recipeFluids[i] = {
-                name = fluid.name,
-                count = fluid.count
-            }
-        end
-
         -- Изменение базового количества интегриентов 
         for _, itemName in pairs(recipeItems) do
-            if itemName.name ~= "gtceu:plate_extruder_mold" then
-                itemName.count = itemName.count * craftCount
+            if not itemName.excep then
+                itemName.count = itemName.count * craftCount    
             end
         end
 
         for _, fluidName in ipairs(recipeFluids) do
             fluidName.count = fluidName.count * craftCount
         end
-    else
-        recipeItems = recipe.data.recipe.items
-        recipeFluids = recipe.data.recipe.fluids
     end
-   
+    
     -- Проверка на наличие предметов в хранилище
     local isItems, missingCountItems = ItemConveyor.checkItemForRecipe(recipeItems)
     while isItems ~= nil do
@@ -281,10 +335,16 @@ function M.CraftRes(recipe, countItems, type)
             return false
         end
 
-        local missingCountRes = missingRecipe[1].count
-        local craftCount = math.ceil(missingCountItems / missingCountRes)
+        local missingData = missingRecipe[1].data
+        local missingCountRes
 
-        if M.CraftRes(missingRecipe[1], craftCount, "notRes") == false then return false end
+        if #missingData.result.items > 0 then
+            missingCountRes = missingData.result.items[1].count
+        else
+            missingCountRes = missingData.result.fluids[1].count
+        end
+
+        if M.CraftRes(missingRecipe[1], missingCountItems, "notRes") == false then return false end
         isItems, missingCountItems = ItemConveyor.checkItemForRecipe(recipeItems)
     end
  
@@ -298,7 +358,15 @@ function M.CraftRes(recipe, countItems, type)
             return false
         end
 
-        local missingCountRes = missingRecipe[1].count
+        local missingData = missingRecipe[1].data
+        local missingCountRes
+
+        if #missingData.result.items > 0 then
+            missingCountRes = missingData.result.items[1].count
+        else
+            missingCountRes = missingData.result.fluids[1].count
+        end
+
         local craftCount = math.ceil(missingCountItems / missingCountRes)
 
         if M.CraftRes(missingRecipe[1], craftCount, "notRes") == false then return false end
@@ -324,45 +392,47 @@ function M.CraftRes(recipe, countItems, type)
             ItemConveyor.pullItemInStorage(section, turtleP)
         end
 
-    -- Процесс крафта для черепшки
+    -- Процесс крафта для машинок
     elseif section == "Для машинок" then
+    
+        while hasRemainingItems(recipeItems, recipeFluids) do
+            -- Перемещение элементов крафтов
+            recipeItems = ItemConveyor.pushItemFromStorage(machineName, recipeItems)
+            objectMachine.gtceuSetCircuit(circuitMachine)
+            if #recipeFluids > 0 then
+                recipeFluids = FluidPump.pullFluidInMachine(recipeFluids, machineName)
+            end
+            
+            -- Процесс крафта
+            while objectMachine.getProgress() == 0 do
+                sleep(0.05)
+            end
 
-        -- Перемещение элементов крафтов
-        ItemConveyor.pushItemFromStorage(machineName, recipeItems)
-        objectMachine.gtceuSetCircuit(circuitMachine)
-        if #recipeFluids > 0 then
-            FluidPump.pullFluidInMachine(recipeFluids, machineName)
-        end
-        
-        -- Процесс крафта
-        while objectMachine.getProgress() == 0 do
-            sleep(0.1)
-        end
+            for i = 1, craftCount do
+                print("Крафт: " .. i .. "/" .. craftCount)
+                while true do
+                    local progress = objectMachine.getProgress()
+                    local maxProgress = objectMachine.getMaxProgress()
 
-        for i = 1, craftCount do
-            print("Крафт: " .. i .. "/" .. craftCount)
-            while true do
-                local progress = objectMachine.getProgress()
-                local maxProgress = objectMachine.getMaxProgress()
+                    print("Прогресс: " .. progress .. "/" .. maxProgress)
+                    sleep(0.05)
 
-                print("Прогресс: " .. progress .. "/" .. maxProgress)
-                sleep(0.1)
-
-                if progress == 0 then
-                    --sleep(0.1)
-                    break
+                    if progress == 0 then
+                        break
+                    end
                 end
             end
-        end
+            
+            -- Если крафт успешный и конечный результат,
+            -- То отправляем предмет в буфер, иначе в хранилище
+            -- Житкость всегда перемещяется в хранилище 
+            if type == "Res" then
+                ItemConveyor.pullItemInBufer(section, machineName)
+            end
+            ItemConveyor.pullItemInStorage(section, machineName)
+            FluidPump.pushFluidFromMachine(objectMachine)
 
-        -- Если крафт успешный и конечный результат,
-        -- То отправляем предмет в буфер, иначе в хранилище
-        -- Житкость всегда перемещяется в хранилище 
-        if type == "Res" then
-            ItemConveyor.pullItemInBufer(section, machineName)
-        end
-        ItemConveyor.pullItemInStorage(section, machineName)
-        FluidPump.pushFluidFromMachine(objectMachine)
+        end    
     end
 
     return true

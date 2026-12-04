@@ -68,8 +68,8 @@ function M.checkFluidsForRecipe(recipeFluids)
 
         for _, storageTank in ipairs(FluidTanks.storage) do
             if requiredFluid.name == storageTank.fluidsId then
-                if requiredFluid.count > storageTank.count then 
-                    return requiredFluid.name, requiredFluid.count - storageTank.count
+                if requiredFluid.count > storageTank.amount then 
+                    return requiredFluid.name, requiredFluid.count - storageTank.amount
                 end
                 found = true
                 break
@@ -110,15 +110,16 @@ function M.pullFluidInMachine(recipeFluids, machineName)
 
     for _, fluids in pairs(recipeFluids) do
         for _, storageTank in ipairs(FluidTanks.storage) do
-            if fluids.name == storageTank.fluidsId then
-                storageTank.object.pushFluid(machineName, fluids.count)
+            if fluids.count > 0 and fluids.name == storageTank.fluidsId then
+                local moved = storageTank.object.pushFluid(machineName, fluids.count)
+                fluids.count = fluids.count - moved
                 updateStorageTanks()
-                return true
             end
+            if fluids.count <= 0 then break end
         end
     end
 
-    return false
+    return recipeFluids
 end
 
 function M.pushFluidFromMachine(machineName)
